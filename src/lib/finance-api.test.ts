@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { createClient } from "@supabase/supabase-js";
-import { fetchEntries } from "./finance-api";
+import { deleteAnnualBudget, fetchAnnualBudgets, fetchEntries, saveAnnualBudget } from "./finance-api";
 
 function browserConfig(values: Record<string, string>) {
   const env = { ...process.env };
@@ -86,4 +86,108 @@ test("fetchEntries decodes refunds and rejects amounts outside the joined catego
     responseRow = { ...row, amount_cents };
     await assert.rejects(read(), /nonzero and at most/);
   }
+});
+
+const budgetOwner = "00000000-0000-4000-8000-000000000001";
+const budgetId = "00000000-0000-4000-8000-000000000002";
+const expenseCategory = "00000000-0000-4000-8000-000000000003";
+const budgetRow = {
+  id: budgetId, label: "Travel", budget_year: 2026, limit_cents: 10_000,
+  category_ids: [expenseCategory], net_spent_cents: "-9007199254740993", has_entries: true,
+};
+
+test("fetchAnnualBudgets orders and paginates the year's exact signed totals", async () => {
+  const signal = new AbortController().signal;
+  const requests: number[] = [];
+  const client = createClient("https://ledger.example.test", "anon-fixture", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: async (input, init) => {
+        const url = new URL(String(input));
+        assert.equal(url.pathname, "/rest/v1/rpc/list_annual_budgets");
+        assert.equal(url.searchParams.get("order"), "label.asc,id.asc");
+        assert.equal(url.searchParams.get("limit"), "500");
+        assert.deepEqual(JSON.parse(String(init?.body)), { p_user_id: budgetOwner, p_year: 2026 });
+        assert.equal(init?.signal, signal);
+        const offset = Number(url.searchParams.get("offset"));
+        requests.push(offset);
+        return Response.json(offset === 0
+          ? Array.from({ length: 500 }, (_, index) => ({
+            ...budgetRow, id: `00000000-0000-4000-8000-${String(index + 100).padStart(12, "0")}`,
+          }))
+          : [budgetRow]);
+      },
+    },
+  });
+  const budgets = await fetchAnnualBudgets(client, budgetOwner, 2026, signal);
+  assert.deepEqual(requests, [0, 500]);
+  assert.equal(budgets.length, 501);
+  assert.deepEqual(budgets.at(-1), {
+    id: budgetId, label: "Travel", year: 2026, limitCents: 10_000,
+    categoryIds: [expenseCategory], netSpentCents: BigInt("-9007199254740993"), hasEntries: true,
+  });
+});
+
+test("fetchAnnualBudgets rejects malformed payloads and rows from another year", async () => {
+  let payload: unknown;
+  const client = createClient("https://ledger.example.test", "anon-fixture", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: async () => Response.json(payload) },
+  });
+  const read = () => fetchAnnualBudgets(client, budgetOwner, 2026, new AbortController().signal);
+  for (const malformed of [
+    null, {},
+    [{ ...budgetRow, net_spent_cents: 12 }],
+    [{ ...budgetRow, net_spent_cents: "1.23" }],
+    [{ ...budgetRow, has_entries: "true" }],
+    [{ ...budgetRow, limit_cents: 0 }],
+    [{ ...budgetRow, category_ids: [null] }],
+  ]) {
+    payload = malformed;
+    await assert.rejects(read(), /could not be read/);
+  }
+  payload = [{ ...budgetRow, budget_year: 2027 }];
+  await assert.rejects(read(), /do not match this year/);
+});
+
+test("budget writes check the session and map database save errors", async () => {
+  let responseError = { code: "", message: "" };
+  let writeCount = 0;
+  const client = createClient("https://ledger.example.test", "anon-fixture", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: async (input, init) => {
+        const url = new URL(String(input));
+        if (url.pathname === "/auth/v1/token") return Response.json({
+          access_token: "token-fixture", refresh_token: "refresh-fixture",
+          expires_in: 3600, token_type: "bearer", user: { id: budgetOwner },
+        });
+        writeCount++;
+        assert.equal(url.pathname, "/rest/v1/rpc/save_annual_budget");
+        assert.equal(init?.method, "POST");
+        assert.deepEqual(JSON.parse(String(init?.body)), {
+          p_user_id: budgetOwner, p_action: "create", p_id: budgetId, p_year: 2026,
+          p_label: "Travel", p_limit_cents: 10_000, p_category_ids: [expenseCategory],
+        });
+        return Response.json(responseError, { status: 400 });
+      },
+    },
+  });
+  const input = { id: budgetId, year: 2026, label: " Travel ", limitCents: 10_000, categoryIds: [expenseCategory] };
+  const save = () => saveAnnualBudget(client, budgetOwner, "create", input);
+  await assert.rejects(save(), /session changed/);
+  await assert.rejects(deleteAnnualBudget(client, budgetOwner, budgetId), /session changed/);
+  assert.equal(writeCount, 0);
+  assert.equal((await client.auth.signInWithPassword({ email: "fixture@example.test", password: "fixture" })).error, null);
+  for (const [code, message, expected] of [
+    ["23505", 'duplicate key value violates unique constraint "budgets_owner_year_label_unique"', /name already exists for this year/],
+    ["23505", "A budget with that name already exists for this year.", /name already exists for this year/],
+    ["23505", "Duplicate budget ID", /ID already exists with different details/],
+    ["23514", "Invalid category", /active expense category from your account/],
+    ["42501", "Your session changed in the database.", /session changed in the database/],
+  ] as const) {
+    responseError = { code, message };
+    await assert.rejects(save(), expected);
+  }
+  assert.equal(writeCount, 5);
 });

@@ -11,6 +11,34 @@ export const monthlyNoteSchema = z.object({
   text: z.string(),
 });
 export type MonthlyNote = z.infer<typeof monthlyNoteSchema>;
+export const budgetYearSchema = z.number().int().min(1900).max(2100);
+const budgetLabelSchema = z.string().trim().refine(
+  (label) => label.length > 0 && [...label].length <= 60,
+  "Budget names must be between 1 and 60 characters.",
+);
+export const budgetInputSchema = z.object({
+  id: z.uuid(),
+  year: budgetYearSchema,
+  label: budgetLabelSchema,
+  limitCents: z.number().int().min(1).max(99_999_999_999),
+  categoryIds: z.array(z.uuid()).refine(
+    (ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
+    "Choose each expense category once.",
+  ),
+});
+export type BudgetInput = z.infer<typeof budgetInputSchema>;
+export type AnnualBudget = BudgetInput & {
+  netSpentCents: bigint;
+  hasEntries: boolean;
+};
+export type BudgetStatus = "unlinked" | "empty" | "credit" | "zero" | "on_track" | "near" | "over";
+export type BudgetProgress = {
+  status: BudgetStatus;
+  barValueCents: number;
+  percentUsed: string;
+  remainingCents: bigint;
+  overCents: bigint;
+};
 export type Category = {
   id: string;
   label: string;
@@ -121,6 +149,62 @@ export function parseCategoryLabel(raw: string): string {
   if (!label || label.length > 60)
     throw new Error("Category names must be between 1 and 60 characters.");
   return label;
+}
+
+export function parseBudgetLabel(raw: string): string {
+  const result = budgetLabelSchema.safeParse(raw);
+  if (!result.success) throw new Error("Budget names must be between 1 and 60 characters.");
+  return result.data;
+}
+
+export function parseBudgetLimit(raw: string): number {
+  try {
+    return budgetInputSchema.shape.limitCents.parse(parseMoney(raw, "expense"));
+  } catch {
+    throw new Error("Enter a budget limit from $0.01 to $999,999,999.99 with up to two decimal places.");
+  }
+}
+
+export function budgetProgress(budget: AnnualBudget): BudgetProgress {
+  const zero = BigInt(0);
+  const limit = BigInt(budget.limitCents);
+  const net = budget.netSpentCents;
+  const used = net > zero ? net : zero;
+  const barValue = used > limit ? limit : used;
+  let status: BudgetStatus;
+  if (!budget.categoryIds.length) status = "unlinked";
+  else if (!budget.hasEntries) status = "empty";
+  else if (net < zero) status = "credit";
+  else if (net === zero) status = "zero";
+  else if (used > limit) status = "over";
+  else if (used * BigInt(10) >= limit * BigInt(9)) status = "near";
+  else status = "on_track";
+
+  const ten = BigInt(10);
+  const hundredPercent = BigInt(1000);
+  const tenths = (used * hundredPercent + limit / BigInt(2)) / limit;
+  const fraction = tenths % ten;
+  let percentUsed = `${tenths / ten}${fraction ? `.${fraction}` : ""}%`;
+  if (used > zero && tenths === zero) percentUsed = "<1%";
+  if (tenths === hundredPercent && used < limit) percentUsed = "<100%";
+  if (tenths === hundredPercent && used > limit) percentUsed = ">100%";
+
+  return {
+    status,
+    barValueCents: Number(barValue),
+    percentUsed,
+    remainingCents: limit - barValue,
+    overCents: used - barValue,
+  };
+}
+
+export function formatBudgetCents(cents: bigint): string {
+  const negative = cents < BigInt(0);
+  const absolute = negative ? -cents : cents;
+  const hundred = BigInt(100);
+  const whole = new Intl.NumberFormat("en-US").format(absolute / hundred);
+  const fraction = String(absolute % hundred).padStart(2, "0");
+  return `${negative ? "-" : ""}$${whole}.${fraction}`;
 }
 
 export function today(): string {

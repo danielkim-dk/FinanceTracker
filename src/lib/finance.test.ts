@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  budgetInputSchema,
+  budgetProgress,
+  budgetYearSchema,
   categoryBreakdown,
   entriesCSV,
   filterEntries,
+  formatBudgetCents,
   monthlySummary,
   paginateEntries,
+  parseBudgetLabel,
+  parseBudgetLimit,
   parseDate,
   parseDraft,
   parseMoney,
@@ -14,6 +20,7 @@ import {
   shiftMonth,
   summarize,
   validateAmountCents,
+  type AnnualBudget,
   type Category,
   type Entry,
   type EntryKind,
@@ -52,6 +59,69 @@ const entry = (
   date = "2026-10-06",
   description = "",
 ): Entry => ({ id, date, amountCents, description, category });
+
+const annualBudget: AnnualBudget = {
+  id, year: 2026, label: "Travel", limitCents: 10_000,
+  categoryIds: [categories[1].id], netSpentCents: BigInt(0), hasEntries: true,
+};
+
+test("budget inputs enforce calendar years, Unicode names, positive USD limits and unique category links", () => {
+  assert.equal(parseBudgetLabel("  Winter travel  "), "Winter travel");
+  for (const character of ["a", "한", "🌲"]) {
+    assert.equal(parseBudgetLabel(character.repeat(60)), character.repeat(60));
+    assert.throws(() => parseBudgetLabel(character.repeat(61)), /1 and 60/);
+  }
+  assert.throws(() => parseBudgetLabel(" \t "), /1 and 60/);
+  for (const [value, cents] of [[" 10.29 ", 1029], ["1.2", 120], ["0.01", 1], ["999999999.99", 99_999_999_999]] as const)
+    assert.equal(parseBudgetLimit(value), cents);
+  for (const value of ["0", "-0.01", "12.345", "1e2", "1,000", "1000000000", "+5", ".5", ""])
+    assert.throws(() => parseBudgetLimit(value), /budget limit/);
+  for (const year of [1900, 2100]) assert.equal(budgetYearSchema.parse(year), year);
+  for (const year of [1899, 2101, 2026.5, "2026"]) assert.equal(budgetYearSchema.safeParse(year).success, false);
+  assert.equal(budgetInputSchema.safeParse({ ...annualBudget, categoryIds: [] }).success, true);
+  assert.equal(budgetInputSchema.safeParse({ ...annualBudget, categoryIds: ["invalid"] }).success, false);
+  const categoryId = "00000000-0000-4000-8000-0000000000ab";
+  assert.equal(budgetInputSchema.safeParse({ ...annualBudget, categoryIds: [categoryId, categoryId.toUpperCase()] }).success, false);
+});
+
+test("budget progress distinguishes unlinked, empty, zero net and net credit", () => {
+  const zero = BigInt(0);
+  const expected = { barValueCents: 0, percentUsed: "0%", remainingCents: BigInt(10_000), overCents: zero };
+  assert.deepEqual(budgetProgress({ ...annualBudget, categoryIds: [], hasEntries: false }), { ...expected, status: "unlinked" });
+  assert.deepEqual(budgetProgress({ ...annualBudget, hasEntries: false }), { ...expected, status: "empty" });
+  assert.deepEqual(budgetProgress(annualBudget), { ...expected, status: "zero" });
+  assert.deepEqual(budgetProgress({ ...annualBudget, netSpentCents: BigInt(-125) }), { ...expected, status: "credit" });
+  assert.equal(formatBudgetCents(zero), "$0.00");
+  assert.equal(formatBudgetCents(BigInt(-125)), "-$1.25");
+  assert.equal(formatBudgetCents(BigInt(-1)), "-$0.01");
+});
+
+test("budget progress uses exact cents at the near and over thresholds and honest rounding at the boundaries", () => {
+  for (const [net, status, percentUsed] of [
+    [1, "on_track", "<1%"],
+    [5, "on_track", "0.1%"],
+    [1234, "on_track", "12.3%"],
+    [8999, "on_track", "90%"],
+    [9000, "near", "90%"],
+    [9999, "near", "<100%"],
+    [10_000, "near", "100%"],
+    [10_001, "over", ">100%"],
+    [10_005, "over", "100.1%"],
+  ] as const) {
+    assert.deepEqual(budgetProgress({ ...annualBudget, netSpentCents: BigInt(net) }), {
+      status, percentUsed, barValueCents: Math.min(net, annualBudget.limitCents),
+      remainingCents: BigInt(Math.max(annualBudget.limitCents - net, 0)),
+      overCents: BigInt(Math.max(net - annualBudget.limitCents, 0)),
+    });
+  }
+  const net = BigInt("9007199254740993");
+  assert.deepEqual(budgetProgress({ ...annualBudget, limitCents: 1, netSpentCents: net }), {
+    status: "over", percentUsed: "900719925474099300%", barValueCents: 1,
+    remainingCents: BigInt(0), overCents: BigInt("9007199254740992"),
+  });
+  assert.equal(formatBudgetCents(net), "$90,071,992,547,409.93");
+  assert.equal(formatBudgetCents(-net), "-$90,071,992,547,409.93");
+});
 
 test("USD input preserves decimal cents exactly and rejects rounding or coercion", () => {
   for (const kind of ["income", "expense", "investment"] as EntryKind[]) {

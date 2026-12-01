@@ -40,6 +40,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { toast } from "sonner";
+import { AnnualBudgetsPanel } from "@/components/annual-budgets";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -359,6 +360,7 @@ function Workspace({
     };
   }, []);
   const [month, setMonth] = useState(() => today().slice(0, 7));
+  const [budgetYearOverride, setBudgetYearOverride] = useState<number | null>(null);
   const [view, setView] = useState<View>("overview");
   const [typeFilter, setTypeFilter] = useState<EntryKind | "all">("all");
   const [search, setSearch] = useState("");
@@ -453,8 +455,10 @@ function Workspace({
       else await deleteEntry(client, uid, operation.id);
     },
     onSuccess: async () => {
-      if (active.current)
+      if (active.current) {
+        void queryClient.invalidateQueries({ queryKey: ["annual-budgets", uid] });
         await queryClient.invalidateQueries({ queryKey: ["entries", uid] });
+      }
     },
   });
   const categoryMutation = useMutation({
@@ -866,6 +870,7 @@ function Workspace({
                     </form>
                   </Card>
                   </div>
+                  <div className="overview-right-column">
                   <Card className="chart-panel category-panel" aria-label="Category breakdown">
                     <div className="breakdown-controls">
                       <select
@@ -953,6 +958,14 @@ function Workspace({
                       </div>
                     )}
                   </Card>
+                    <AnnualBudgetsPanel
+                      client={client}
+                      uid={uid}
+                      year={budgetYearOverride ?? Number(month.slice(0, 4))}
+                      onYearChange={setBudgetYearOverride}
+                      categories={categories}
+                    />
+                  </div>
                 </section>
               )}
             </div>

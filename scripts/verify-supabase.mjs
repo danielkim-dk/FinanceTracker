@@ -3,7 +3,10 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { createClient } from "@supabase/supabase-js";
-import { createCategory, fetchCategories, fetchEntries, fetchMonthlyNote, insertEntries, renameCategory, saveMonthlyNote, setCategoryArchived, updateEntry } from "../src/lib/finance-api.ts";
+import {
+  createCategory, deleteAnnualBudget, fetchAnnualBudgets, fetchCategories, fetchEntries, fetchMonthlyNote,
+  insertEntries, renameCategory, saveAnnualBudget, saveMonthlyNote, setCategoryArchived, updateEntry,
+} from "../src/lib/finance-api.ts";
 
 const status = JSON.parse(execFileSync(resolve("node_modules/.bin/supabase"), ["status", "-o", "json"], { encoding: "utf8" }));
 assert.equal(new URL(status.API_URL).hostname, "127.0.0.1", "Only the disposable local stack may be tested.");
@@ -22,6 +25,131 @@ async function account() {
   assert.ok(data.session, "Local signup returns a session without an email provider.");
   users.push(data.user.id);
   return { client, id: data.user.id };
+}
+
+async function verifyAnnualBudgets(a, b, switchedRequest, { travel, groceries, shopping, transport, income }) {
+  const read = (account, year) => fetchAnnualBudgets(account.client, account.id, year, new AbortController().signal);
+  const save = (account, budget, action = "create") => saveAnnualBudget(account.client, account.id, action, budget);
+  const budget = { id: randomUUID(), year: 2026, label: "Travel", limitCents: 10_000, categoryIds: [travel, groceries] };
+  const byId = async (input) => (await read(a, input.year)).find((item) => item.id === input.id);
+  const expense = (category_id, occurred_on, amount_cents) => ({
+    id: randomUUID(), category_id, occurred_on, amount_cents, description: "Annual budget fixture",
+  });
+  const december = expense(travel, "2026-12-31", 3500);
+  const fixtures = [
+    expense(travel, "1900-01-01", 33), expense(travel, "2100-12-31", 44),
+    expense(travel, "2025-12-31", 10_000), expense(travel, "2026-01-01", 2000),
+    december, expense(travel, "2027-01-01", 30_000), expense(groceries, "2026-05-01", -500),
+    expense(shopping, "2026-05-02", 500), expense(shopping, "2026-05-03", -500),
+  ];
+  assert.equal((await a.client.from("entries").insert(fixtures)).error, null);
+
+  await Promise.all([save(a, budget), save(a, budget)]);
+  await save(a, { ...budget, categoryIds: [...budget.categoryIds].reverse() });
+  assert.deepEqual(await read(a, 2026), [{
+    ...budget, categoryIds: [...budget.categoryIds].sort(), netSpentCents: 5000n, hasEntries: true,
+  }], "Identical concurrent and reordered retries save one budget with both categories and the full calendar-year net.");
+  await assert.rejects(save(a, { ...budget, limitCents: 11_000 }), /different details/);
+  await assert.rejects(save(a, { ...budget, categoryIds: [travel] }), /different details/);
+  await assert.rejects(save(a, { ...budget, year: 2027 }), /different details/);
+  await assert.rejects(save(a, { ...budget, id: randomUUID(), label: "travel" }), /name already exists for this year/);
+
+  const nextYear = { ...budget, id: randomUUID(), year: 2027 };
+  await save(a, nextYear);
+  assert.equal((await byId(nextYear)).netSpentCents, 30_000n);
+  for (const [year, net] of [[1900, 33n], [2100, 44n]]) {
+    const boundary = { ...budget, id: randomUUID(), year };
+    await save(a, boundary);
+    assert.equal((await byId(boundary)).netSpentCents, net, `The year ${year} includes its boundary entry.`);
+  }
+  for (const year of [1899, 2101]) {
+    await assert.rejects(read(a, year));
+    assert.equal((await a.client.rpc("list_annual_budgets", { p_user_id: a.id, p_year: year })).error?.code, "22023");
+  }
+  for (const [label, categoryIds, net, hasEntries] of [
+    ["Overlap", [travel], 5500n, true], ["Refund only", [groceries], -500n, true],
+    ["Zero net", [shopping], 0n, true], ["Empty", [transport], 0n, false], ["Unlinked", [], 0n, false],
+  ]) {
+    const variant = { ...budget, id: randomUUID(), label, categoryIds };
+    await save(a, variant);
+    assert.deepEqual(await byId(variant), { ...variant, netSpentCents: net, hasEntries });
+  }
+  assert.equal((await a.client.from("entries").update({ occurred_on: "2027-01-02" }).eq("id", december.id)).error, null);
+  assert.equal((await byId(budget)).netSpentCents, 1500n);
+  assert.equal((await byId(nextYear)).netSpentCents, 33_500n, "Moving an entry changes both affected years.");
+
+  await setCategoryArchived(a.client, a.id, travel, true);
+  await save(a, budget);
+  const original = await byId(budget);
+  for (const category of [travel, income]) {
+    const invalid = { ...budget, id: randomUUID(), label: "Invalid new link", categoryIds: [transport, category] };
+    await assert.rejects(save(a, invalid), /active expense category/);
+    assert.equal(await byId(invalid), undefined, "Rejected links roll back the new budget.");
+  }
+  await assert.rejects(save(a, { ...budget, label: "Rolled back", limitCents: 20_000, categoryIds: [income] }, "edit"), /active expense category/);
+  assert.deepEqual(await byId(budget), original, "A rejected edit restores the previous details and links.");
+  await assert.rejects(save(a, { ...budget, label: "OVERLAP" }, "edit"), /name already exists for this year/);
+  await save(a, { ...budget, label: "Updated travel", limitCents: 20_000, categoryIds: [travel, groceries, transport] }, "edit");
+  assert.deepEqual(await byId(budget), {
+    ...original, label: "Updated travel", limitCents: 20_000, categoryIds: [travel, groceries, transport].sort(),
+  }, "Editing keeps the archived category and its totals while adding an active category.");
+  await save(a, { ...budget, categoryIds: [groceries] }, "edit");
+  assert.deepEqual((await byId(budget)).categoryIds, [groceries]);
+  assert.equal((await byId(budget)).netSpentCents, -500n);
+  await assert.rejects(save(a, budget, "edit"), /active expense category/);
+
+  const bCategories = await fetchCategories(b.client, b.id, new AbortController().signal);
+  const bTransport = bCategories.find((category) => category.label === "Transport").id;
+  const bBudget = { ...budget, id: randomUUID(), categoryIds: [bTransport] };
+  assert.equal((await b.client.from("entries").insert(expense(bTransport, "2026-12-31", 800))).error, null);
+  await save(b, bBudget);
+  assert.deepEqual(await read(b, 2026), [{ ...bBudget, netSpentCents: 800n, hasEntries: true }], "Budget names and totals are independent across accounts.");
+  await assert.rejects(save(b, { ...bBudget, id: budget.id, label: "Foreign ID" }), /different details/);
+  await assert.rejects(save(b, { ...bBudget, id: randomUUID(), label: "Foreign category", categoryIds: [groceries] }), /active expense category/);
+  await assert.rejects(saveAnnualBudget(b.client, a.id, "edit", budget), /session changed/);
+  await assert.rejects(deleteAnnualBudget(b.client, a.id, budget.id), /session changed/);
+  await assert.rejects(fetchAnnualBudgets(b.client, a.id, 2026, new AbortController().signal), /session changed/);
+
+  for (const request of [
+    b.client.from("budgets").select("id").eq("id", budget.id),
+    b.client.from("budgets").update({ label: "Hijacked" }).eq("id", budget.id).select("id"),
+    b.client.from("budgets").delete().eq("id", budget.id).select("id"),
+    b.client.from("budget_categories").select("budget_id").eq("budget_id", budget.id),
+    b.client.from("budget_categories").delete().eq("budget_id", budget.id).select("budget_id"),
+  ]) {
+    const { data, error } = await request;
+    assert.equal(error, null);
+    assert.deepEqual(data, [], "Another account cannot see or change budgets or links.");
+  }
+  assert.equal((await b.client.from("budget_categories").insert({ budget_id: budget.id, category_id: bTransport })).error?.code, "23503");
+  for (const change of [{ budget_year: 2027 }, { user_id: b.id }]) {
+    assert.equal((await a.client.from("budgets").update(change).eq("id", budget.id)).error?.code, "42501", "Direct updates cannot move budgets across years or accounts.");
+  }
+  const rawBudget = {
+    p_user_id: a.id, p_action: "create", p_id: randomUUID(), p_year: 2026,
+    p_label: "Switched account fixture", p_limit_cents: 10_000, p_category_ids: [],
+  };
+  assert.equal((await anonymous.rpc("save_annual_budget", rawBudget)).error?.code, "42501");
+  assert.equal((await anonymous.rpc("list_annual_budgets", { p_user_id: a.id, p_year: 2026 })).error?.code, "42501");
+  for (const table of ["budgets", "budget_categories"])
+    assert.equal((await anonymous.from(table).select("*")).error?.code, "42501");
+  await assert.rejects(saveAnnualBudget(switchedRequest, a.id, "create", {
+    id: rawBudget.p_id, year: 2026, label: rawBudget.p_label, limitCents: 10_000, categoryIds: [],
+  }), /session changed/);
+  await assert.rejects(fetchAnnualBudgets(switchedRequest, a.id, 2026, new AbortController().signal), /session changed/);
+  assert.equal((await read(b, 2026)).length, 1, "A switched request cannot create a budget in the other account.");
+
+  await deleteAnnualBudget(a.client, a.id, budget.id);
+  await deleteAnnualBudget(a.client, a.id, budget.id);
+  assert.equal(await byId(budget), undefined);
+  assert.deepEqual((await a.client.from("budget_categories").select("budget_id").eq("budget_id", budget.id)).data, []);
+  assert.equal((await a.client.from("entries").select("id").in("id", fixtures.map(({ id }) => id))).data.length, fixtures.length);
+  assert.equal((await a.client.from("categories").select("id").eq("id", travel).single()).data.id, travel);
+  assert.equal((await admin.auth.admin.deleteUser(b.id)).error, null, "Account deletion succeeds with linked budgets present.");
+  users.splice(users.indexOf(b.id), 1);
+  assert.deepEqual((await admin.from("budgets").select("id").eq("user_id", b.id)).data, []);
+  assert.deepEqual((await admin.from("budget_categories").select("budget_id").eq("user_id", b.id)).data, []);
+  console.log("PASS. Annual budgets, exact calendar totals and refunds, concurrent retries, atomic edits, removed category retention, tenant isolation, and delete cascades.");
 }
 
 try {
@@ -100,7 +228,10 @@ try {
     global: {
       fetch: async (input, init) => {
         const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
-        if (["/rest/v1/categories", "/rest/v1/monthly_notes"].includes(url.pathname) && init?.method === "POST") {
+        if ([
+          "/rest/v1/categories", "/rest/v1/monthly_notes",
+          "/rest/v1/rpc/save_annual_budget", "/rest/v1/rpc/list_annual_budgets",
+        ].includes(url.pathname) && init?.method === "POST") {
           const headers = new Headers(init.headers);
           headers.set("Authorization", `Bearer ${bSession.access_token}`);
           return fetch(input, { ...init, headers });
@@ -238,6 +369,13 @@ try {
   assert.equal((await a.client.from("entries").select("amount_cents").eq("id", row.id).single()).data.amount_cents, 1025);
   assert.equal((await a.client.from("entries").delete().eq("id", row.id)).error, null);
   assert.deepEqual((await a.client.from("entries").select("*").eq("id", row.id)).data, []);
+  await verifyAnnualBudgets(a, b, switchedRequest, {
+    travel: customInput.id,
+    groceries: groceries.id,
+    shopping: categories.find((category) => category.label === "Shopping").id,
+    transport: categories.find((category) => category.label === "Transport").id,
+    income: salary.id,
+  });
   await a.client.auth.signOut();
   assert.ok((await a.client.from("entries").select("*")).error, "Signout removes authenticated access.");
   console.log("PASS. Local auth, monthly notes save/edit/readback/retry/clear, month and account isolation, note date bounds and session-switch rejection, ledger CRUD, refund insert/edit/readback/retry, signed bounds, non-expense sign enforcement, category creation/rename/removal/restore, private defaults, fixed types, RLS/FK isolation, atomic batches, retry safety, descending date and input order, 1,007-row month pagination and 1,008-row private all-dates history.");

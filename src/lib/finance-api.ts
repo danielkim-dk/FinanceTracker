@@ -1,12 +1,16 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
+  budgetInputSchema,
+  budgetYearSchema,
   kindSchema,
   monthSchema,
   monthlyNoteSchema,
   parseDate,
   parseCategoryLabel,
   validateAmountCents,
+  type AnnualBudget,
+  type BudgetInput,
   type Category,
   type Entry,
   type EntryInput,
@@ -41,6 +45,15 @@ const entryRow = z.object({
   description: z.string().max(240),
   category: categoryRow,
 });
+const annualBudgetRows = z.array(z.object({
+  id: budgetInputSchema.shape.id,
+  label: z.string(),
+  budget_year: budgetYearSchema,
+  limit_cents: budgetInputSchema.shape.limitCents,
+  category_ids: budgetInputSchema.shape.categoryIds,
+  net_spent_cents: z.string().regex(/^-?\d+$/).transform((cents) => BigInt(cents)),
+  has_entries: z.boolean(),
+}));
 
 function decodeCategory(raw: z.infer<typeof categoryRow>): Category {
   return {
@@ -203,6 +216,82 @@ async function assertUser(client: SupabaseClient, uid: string) {
   const { data, error } = await client.auth.getSession();
   if (error || data.session?.user.id !== uid)
     throw new Error("Your session changed. Sign in again before saving.");
+}
+
+export async function fetchAnnualBudgets(
+  client: SupabaseClient,
+  uid: string,
+  year: number,
+  signal: AbortSignal,
+): Promise<AnnualBudget[]> {
+  const validYear = budgetYearSchema.parse(year);
+  const budgets: AnnualBudget[] = [];
+  const pageSize = 500;
+  for (let start = 0; ; start += pageSize) {
+    const { data, error } = await client
+      .rpc("list_annual_budgets", { p_user_id: uid, p_year: validYear })
+      .order("label")
+      .order("id")
+      .range(start, start + pageSize - 1)
+      .abortSignal(signal);
+    if (error) throw new Error(error.message);
+    const rows = annualBudgetRows.safeParse(data);
+    if (!rows.success)
+      throw new Error("The saved budgets could not be read. Try loading them again.");
+    for (const row of rows.data) {
+      if (row.budget_year !== validYear)
+        throw new Error("The saved budgets do not match this year. Try loading them again.");
+      budgets.push({
+        id: row.id,
+        label: row.label,
+        year: row.budget_year,
+        limitCents: row.limit_cents,
+        categoryIds: row.category_ids,
+        netSpentCents: row.net_spent_cents,
+        hasEntries: row.has_entries,
+      });
+    }
+    if (rows.data.length < pageSize) return budgets;
+  }
+}
+
+export async function saveAnnualBudget(
+  client: SupabaseClient,
+  uid: string,
+  action: "create" | "edit",
+  input: BudgetInput,
+): Promise<void> {
+  const budget = budgetInputSchema.parse(input);
+  await assertUser(client, uid);
+  const { error } = await client.rpc("save_annual_budget", {
+    p_user_id: uid,
+    p_action: action,
+    p_id: budget.id,
+    p_year: budget.year,
+    p_label: budget.label,
+    p_limit_cents: budget.limitCents,
+    p_category_ids: budget.categoryIds,
+  });
+  if (!error) return;
+  if (error.code === "23505") {
+    if (/budgets_owner_year_label_unique|a budget with that name already exists/i.test(error.message))
+      throw new Error("A budget with that name already exists for this year.");
+    throw new Error("This budget ID already exists with different details. Refresh your budgets.");
+  }
+  if (error.code === "23514")
+    throw new Error("Choose an active expense category from your account.");
+  throw new Error(error.message);
+}
+
+export async function deleteAnnualBudget(
+  client: SupabaseClient,
+  uid: string,
+  id: string,
+): Promise<void> {
+  const validId = z.uuid().parse(id);
+  await assertUser(client, uid);
+  const { error } = await client.from("budgets").delete().eq("user_id", uid).eq("id", validId);
+  if (error) throw new Error(error.message);
 }
 
 export async function fetchMonthlyNote(
