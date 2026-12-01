@@ -335,12 +335,15 @@ test("monthly summaries support one month and calendar YTD, exclusions, and nega
   });
   assert.equal(rows.reduce((sum, row) => sum + row.income, 0), 23234);
   const housing = { ...categories[1], label: "Housing", archived: true };
+  const rent = { ...categories[1], label: "Rent" };
   const utilities = { ...categories[1], label: " utilities " };
   const combined = { ...categories[1], label: "Housing & Utilities" };
   const combinedWords = { ...categories[1], label: "Housing and Utilities" };
   const housingRepairs = { ...categories[1], label: "Housing repairs" };
   const june = monthlySummary([
     entry(housing, 200000, "2026-05-01"),
+    entry(rent, 100000, "2026-05-01"),
+    entry(rent, -2500, "2026-05-02"),
     entry(utilities, 15999, "2026-05-02"),
     entry(combined, 30100, "2026-05-03"),
     entry(combinedWords, 40100, "2026-05-04"),
@@ -352,8 +355,8 @@ test("monthly summaries support one month and calendar YTD, exclusions, and nega
     entry(categories[1], 888, "2025-07-31"),
   ], "2026-06", "ytd");
   assert.deepEqual(june[4], {
-    month: "2026-05", income: 100000, expense: 298275, investment: 4000,
-    remaining: -202275, expenseExcludingHousingUtilities: 12076,
+    month: "2026-05", income: 100000, expense: 395775, investment: 4000,
+    remaining: -299775, expenseExcludingHousingUtilities: 12076,
   });
   assert.equal(june[5].expenseExcludingHousingUtilities, 999);
   assert.equal(june[0].expenseExcludingHousingUtilities, 0);

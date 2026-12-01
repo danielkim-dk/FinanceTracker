@@ -809,7 +809,7 @@ function Workspace({
                     </Tabs>
                     <p className="monthly-summary-note">
                       ELH = expenses less housing &amp; utilities. Excludes categories
-                      named Housing, Utilities, or Housing &amp; Utilities.
+                      named Housing, Rent, Utilities, Housing &amp; Utilities, or Housing and Utilities.
                       <br />
                       Net = income − expense − investment.
                     </p>

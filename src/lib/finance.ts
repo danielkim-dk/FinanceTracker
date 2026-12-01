@@ -252,6 +252,7 @@ export function monthlySummary(
   const months = period === "ytd" ? Number(month.slice(5, 7)) : 1;
   const excludedCategories = new Set([
     "housing",
+    "rent",
     "utilities",
     "housing & utilities",
     "housing and utilities",
