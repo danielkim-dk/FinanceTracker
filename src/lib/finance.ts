@@ -244,19 +244,24 @@ export function summarize(entries: Entry[]) {
   };
 }
 
+export const housingAndUtilitiesCategoryLabels = [
+  "Housing",
+  "Rent",
+  "Utilities",
+  "Housing & Utilities",
+  "Housing and Utilities",
+] as const;
+
+const housingAndUtilitiesCategoryNames = new Set(
+  housingAndUtilitiesCategoryLabels.map((label) => label.toLowerCase()),
+);
+
 export function monthlySummary(
   entries: Entry[],
   month: string,
   period: 1 | "ytd" = "ytd",
 ) {
   const months = period === "ytd" ? Number(month.slice(5, 7)) : 1;
-  const excludedCategories = new Set([
-    "housing",
-    "rent",
-    "utilities",
-    "housing & utilities",
-    "housing and utilities",
-  ]);
   return Array.from({ length: months }, (_, index) => {
     const key = shiftMonth(month, index - months + 1);
     const monthlyEntries = entries.filter((entry) => entry.date.startsWith(key));
@@ -264,7 +269,7 @@ export function monthlySummary(
     const expenseExcludingHousingUtilities = monthlyEntries.reduce(
       (total, entry) =>
         entry.category.kind === "expense" &&
-        !excludedCategories.has(entry.category.label.trim().toLowerCase())
+        !housingAndUtilitiesCategoryNames.has(entry.category.label.trim().toLowerCase())
           ? total + entry.amountCents
           : total,
       0,

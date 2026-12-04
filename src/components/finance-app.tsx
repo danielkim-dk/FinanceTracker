@@ -41,6 +41,7 @@ import {
 } from "recharts";
 import { toast } from "sonner";
 import { AnnualBudgetsPanel } from "@/components/annual-budgets";
+import { HaileyCat } from "@/components/hailey-cat";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -71,9 +72,11 @@ import {
   categoryBreakdown,
   entriesCSV,
   filterEntries,
+  housingAndUtilitiesCategoryLabels,
   kindLabels,
   money,
   monthLabel,
+  monthSchema,
   monthlySummary,
   paginateEntries,
   parseDraft,
@@ -92,10 +95,14 @@ import {
 } from "@/lib/finance";
 
 const kinds: EntryKind[] = ["income", "expense", "investment"];
+const workspaceToastOffset = { bottom: "var(--hailey-cat-clearance)" };
 const summaryPeriods = [
   { value: 1, label: "1 month" },
   { value: "ytd", label: "YTD" },
 ] as const;
+const housingAndUtilitiesLabelList = new Intl.ListFormat("en-US", {
+  type: "disjunction",
+}).format(housingAndUtilitiesCategoryLabels);
 const errorMessage = (error: unknown) =>
   error instanceof Error
     ? error.message
@@ -115,7 +122,13 @@ export function FinanceApp() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthGate client={client} />
-      <Toaster theme="light" position="bottom-right" richColors />
+      <Toaster
+        theme="light"
+        position="bottom-right"
+        offset={workspaceToastOffset}
+        mobileOffset={workspaceToastOffset}
+        richColors
+      />
     </QueryClientProvider>
   );
 }
@@ -663,12 +676,8 @@ function Workspace({
                   max="2100-12"
                   value={month}
                   onChange={(event) => {
-                    if (
-                      /^(19\d{2}|20\d{2}|2100)-(0[1-9]|1[0-2])$/.test(
-                        event.target.value,
-                      )
-                    )
-                      selectMonth(event.target.value);
+                    const result = monthSchema.safeParse(event.target.value);
+                    if (result.success) selectMonth(result.data);
                   }}
                 />
               </label>
@@ -809,7 +818,7 @@ function Workspace({
                     </Tabs>
                     <p className="monthly-summary-note">
                       ELH = expenses less housing &amp; utilities. Excludes categories
-                      named Housing, Rent, Utilities, Housing &amp; Utilities, or Housing and Utilities.
+                      named {housingAndUtilitiesLabelList}.
                       <br />
                       Net = income − expense − investment.
                     </p>
@@ -1235,6 +1244,7 @@ function Workspace({
           </div>
         </div>
       </main>
+      <HaileyCat />
       <Dialog
         open={importOpen}
         onOpenChange={(open) => {

@@ -1,0 +1,155 @@
+.cat {
+  position: fixed;
+  right: calc(18px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 2147483647;
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.cat::before {
+  content: "";
+  position: absolute;
+  right: 5px;
+  bottom: -1px;
+  width: 54px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4c372d26;
+  filter: blur(2px);
+}
+
+.bubble {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 27px;
+  margin-right: 1px;
+  border: 1px solid #eed6d1;
+  border-radius: 10px;
+  background: #fffaf7;
+  color: #4f3837;
+  box-shadow: 0 2px 8px #8b544014;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.bubble::after {
+  content: "";
+  position: absolute;
+  right: 35px;
+  bottom: -4px;
+  width: 6px;
+  height: 6px;
+  border-right: inherit;
+  border-bottom: inherit;
+  border-radius: 0 0 1px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+.bubble > span {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.bubble > span[data-visible="true"] {
+  opacity: 1;
+}
+
+.heart {
+  color: #d52b46;
+}
+
+.button {
+  position: relative;
+  width: 64px;
+  height: 55px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  pointer-events: auto;
+}
+
+:global(body:has([data-slot="dialog-content"][data-open])) .button {
+  pointer-events: none;
+}
+
+.figure {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: 50% 85%;
+  animation: bob 3.6s ease-in-out infinite;
+}
+
+.art {
+  position: absolute;
+  top: -28px;
+  left: -19.5px;
+  width: 103px;
+  height: 103px;
+  background: url("/hailey-cat.png") center / contain no-repeat;
+  transform: scaleX(-1);
+  /* Trace the silhouette to hide the checkerboard baked into the source. */
+  clip-path: polygon(
+    68.61% 27.50%, 71.94% 27.50%, 73.89% 29.17%, 75.00% 31.39%, 75.56% 31.67%, 77.22% 35.83%,
+    77.50% 40.83%, 79.72% 40.28%, 78.33% 41.94%, 76.39% 42.78%, 77.22% 43.33%, 80.00% 43.33%,
+    79.72% 43.89%, 78.06% 44.17%, 78.06% 44.72%, 78.61% 44.72%, 78.61% 45.28%, 79.44% 45.83%,
+    81.11% 50.56%, 81.11% 55.56%, 79.72% 58.89%, 76.11% 62.50%, 73.33% 63.89%, 73.89% 65.28%,
+    75.56% 67.22%, 76.11% 68.89%, 76.39% 74.17%, 75.00% 77.50%, 73.06% 79.44%, 72.50% 79.44%,
+    71.67% 80.28%, 68.33% 81.11%, 64.72% 80.83%, 63.61% 80.00%, 53.06% 80.28%, 50.83% 81.11%,
+    46.67% 81.39%, 41.39% 81.11%, 37.22% 80.00%, 34.17% 78.33%, 33.61% 77.50%, 29.17% 77.78%,
+    25.83% 76.94%, 23.33% 75.56%, 22.50% 73.89%, 21.94% 73.89%, 21.94% 74.44%, 20.56% 75.28%,
+    19.17% 74.72%, 18.61% 73.33%, 18.61% 70.83%, 19.44% 68.06%, 20.83% 65.56%, 21.39% 65.28%,
+    21.39% 64.72%, 23.89% 62.22%, 25.83% 61.39%, 26.11% 60.83%, 28.89% 60.00%, 30.83% 60.00%,
+    32.22% 58.33%, 33.61% 57.78%, 31.67% 53.33%, 31.67% 49.17%, 32.50% 46.39%, 33.33% 45.56%,
+    32.22% 45.00%, 31.94% 44.17%, 34.44% 44.44%, 34.44% 43.61%, 33.61% 43.33%, 32.50% 41.94%,
+    33.33% 41.67%, 34.17% 42.22%, 33.89% 40.00%, 35.00% 35.28%, 36.94% 31.39%, 39.44% 28.33%,
+    41.11% 27.78%, 43.06% 27.78%, 46.67% 28.61%, 51.39% 30.83%, 53.61% 33.33%, 54.44% 33.33%,
+    58.61% 33.06%, 59.72% 31.67%, 61.11% 31.11%, 61.39% 30.56%, 65.83% 28.33%
+  );
+}
+
+.winkEye {
+  position: absolute;
+  left: 8px;
+  top: 20px;
+  width: 10px;
+  height: 12px;
+  background: radial-gradient(ellipse closest-side, #efdfd8 78%, #efdfd800);
+  opacity: 0;
+}
+
+.winkEye::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 2px;
+  width: 6px;
+  height: 3px;
+  border-top: 1.35px solid #302220;
+  border-radius: 50% 50% 0 0;
+  transform: rotate(-5deg);
+}
+
+@keyframes bob {
+  50% {
+    transform: translateY(-2.7px) rotate(-1.5deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .figure {
+    animation: none;
+  }
+  .bubble > span {
+    transition: none;
+  }
+}

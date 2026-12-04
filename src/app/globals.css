@@ -38,6 +38,7 @@
   --muted-foreground: #7f8477;
   --border: #e2e5d9;
   --radius: 0.75rem;
+  --hailey-cat-clearance: calc(112px + env(safe-area-inset-bottom));
 }
 * {
   box-sizing: border-box;
@@ -545,6 +546,7 @@ a {
   margin-left: 226px;
   min-width: 0;
   flex: 1;
+  padding-bottom: var(--hailey-cat-clearance);
 }
 .topbar {
   height: 70px;
