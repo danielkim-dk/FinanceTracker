@@ -38,7 +38,8 @@
   --muted-foreground: #7f8477;
   --border: #e2e5d9;
   --radius: 0.75rem;
-  --hailey-cat-clearance: calc(112px + env(safe-area-inset-bottom));
+  --christmas-garland-height: 48px;
+  --hailey-cat-clearance: calc(112px + var(--christmas-garland-height) + env(safe-area-inset-bottom));
 }
 * {
   box-sizing: border-box;
@@ -404,6 +405,7 @@ a {
 .app-shell {
   display: flex;
   min-height: 100dvh;
+  padding-top: var(--christmas-garland-height);
 }
 .sidebar {
   width: 226px;
@@ -411,7 +413,7 @@ a {
   background: #f0f2e8;
   border-right: 1px solid #e0e5d7;
   position: fixed;
-  inset: 0 auto 0 0;
+  inset: var(--christmas-garland-height) auto var(--christmas-garland-height) 0;
   display: flex;
   flex-direction: column;
   padding: 34px 20px 20px;

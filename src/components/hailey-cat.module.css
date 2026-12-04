@@ -1,7 +1,7 @@
 .cat {
   position: fixed;
   right: calc(18px + env(safe-area-inset-right));
-  bottom: calc(16px + env(safe-area-inset-bottom));
+  bottom: calc(var(--christmas-garland-height) + 6px + env(safe-area-inset-bottom));
   z-index: 2147483647;
   display: grid;
   justify-items: end;

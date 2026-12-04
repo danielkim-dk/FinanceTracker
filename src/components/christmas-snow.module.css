@@ -1,0 +1,97 @@
+.snow {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.flake {
+  position: absolute;
+  top: -12px;
+  width: 6px;
+  height: 6px;
+  animation: fall linear infinite;
+  --drift: 14px;
+}
+
+.flake::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid #afc7d7;
+  border-radius: 50%;
+  background: #fff;
+  animation: sway 6s ease-in-out infinite alternate;
+  animation-delay: inherit;
+}
+
+.flake:nth-child(3n) {
+  width: 8px;
+  height: 8px;
+  --drift: -14px;
+}
+
+.flake:nth-child(5n + 1) {
+  width: 9px;
+  height: 9px;
+}
+
+.flake:nth-child(5n + 1)::before {
+  border: 0;
+  border-radius: 0;
+  background: #c4ddec;
+  clip-path: polygon(50% 0, 65% 35%, 100% 50%, 65% 65%, 50% 100%, 35% 65%, 0 50%, 35% 35%);
+}
+
+.toggleButton {
+  position: fixed;
+  top: 6px;
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 11;
+  border-color: #ead5cf;
+  border-radius: 50%;
+  background: #fffaf7;
+  color: #4f3837;
+  box-shadow: 0 2px 6px #45342a24;
+}
+
+.toggleButton::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+}
+
+.toggleButton:hover {
+  background: #ffeae8;
+}
+
+@keyframes fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+
+  9%, 91% {
+    opacity: 0.72;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate3d(0, calc(100dvh + 24px), 0);
+  }
+}
+
+@keyframes sway {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--drift), 0, 0); }
+}
+
+@media (max-width: 600px) {
+  .flake:nth-child(even) { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snow, .toggleButton { display: none; }
+}

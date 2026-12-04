@@ -1,0 +1,121 @@
+.garland {
+  position: fixed;
+  inset-inline: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-start;
+  height: var(--christmas-garland-height);
+  padding-top: 28px;
+  overflow: hidden;
+  background: linear-gradient(to bottom, var(--background) 40px, transparent);
+  pointer-events: none;
+}
+
+.garland[data-edge="top"] {
+  top: 0;
+}
+
+.garland[data-edge="bottom"] {
+  bottom: 0;
+  transform: scaleY(-1);
+  --edge-delay: -2s;
+}
+
+.garland::before,
+.garland::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+}
+
+.garland::before {
+  top: 24px;
+  height: 1px;
+  background: #45342a;
+}
+
+.garland::after {
+  top: 0;
+  height: 34px;
+  background: url("/christmas-garland.webp") left top / auto 100% repeat-x;
+}
+
+.garland[data-edge="bottom"]::after {
+  background-position: 60px top;
+}
+
+.bulb {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 12px;
+  height: 16px;
+  border: 1.5px solid #392724;
+  border-radius: 45% 45% 55% 55% / 37% 37% 63% 63%;
+  background:
+    radial-gradient(ellipse 1.5px 2.5px at 3px 4px, #fff7e8 80%, transparent),
+    var(--bulb-color);
+  animation: twinkle 7s ease-in-out infinite;
+  animation-delay: calc(var(--edge-delay, 0s) + var(--bulb-delay, 0s));
+  --bulb-color: #f5a7ac;
+}
+
+.bulb::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 6px;
+  height: 5px;
+  border: 1px solid #392724;
+  border-radius: 2px 2px 1px 1px;
+  background: #617e5f;
+  transform: translateX(-50%);
+}
+
+.bulb:nth-child(4n + 1) {
+  transform: rotate(7deg);
+}
+
+.bulb:nth-child(4n + 2) {
+  --bulb-color: #f7ce81;
+  --bulb-delay: -2.2s;
+}
+
+.bulb:nth-child(4n + 3) {
+  --bulb-color: #a7ddb8;
+  --bulb-delay: -4.6s;
+  transform: rotate(-8deg);
+}
+
+.bulb:nth-child(4n) {
+  --bulb-color: #b0d5f0;
+  --bulb-delay: -1.1s;
+}
+
+@keyframes twinkle {
+  0%, 100% {
+    box-shadow: 0 0 2px color-mix(in srgb, var(--bulb-color), transparent 62%);
+  }
+
+  50% {
+    background-color: color-mix(in srgb, var(--bulb-color) 70%, white);
+    box-shadow: 0 0 7px 2px color-mix(in srgb, var(--bulb-color), transparent 25%);
+  }
+}
+
+@media (max-width: 1050px) {
+  .bulb:nth-child(n + 19) { display: none; }
+}
+
+@media (max-width: 760px) {
+  .bulb:nth-child(n + 13) { display: none; }
+}
+
+@media (max-width: 510px) {
+  .bulb:nth-child(n + 8) { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bulb { animation: none; }
+}

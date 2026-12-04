@@ -41,6 +41,8 @@ import {
 } from "recharts";
 import { toast } from "sonner";
 import { AnnualBudgetsPanel } from "@/components/annual-budgets";
+import { ChristmasGarland } from "@/components/christmas-garland";
+import { ChristmasSnow } from "@/components/christmas-snow";
 import { HaileyCat } from "@/components/hailey-cat";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1244,6 +1246,8 @@ function Workspace({
           </div>
         </div>
       </main>
+      <ChristmasSnow />
+      <ChristmasGarland />
       <HaileyCat />
       <Dialog
         open={importOpen}
