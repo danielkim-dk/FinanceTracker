@@ -1248,7 +1248,7 @@ function Workspace({
       </main>
       <ChristmasSnow />
       <ChristmasGarland />
-      <HaileyCat />
+      <HaileyCat uid={uid} />
       <Dialog
         open={importOpen}
         onOpenChange={(open) => {

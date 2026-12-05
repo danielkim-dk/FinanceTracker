@@ -25,8 +25,10 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 88px;
-  height: 27px;
+  min-width: 88px;
+  min-height: 27px;
+  max-width: min(230px, calc(100vw - 40px));
+  padding: 4px 8px;
   margin-right: 1px;
   border: 1px solid #eed6d1;
   border-radius: 10px;
@@ -35,7 +37,8 @@
   box-shadow: 0 2px 8px #8b544014;
   font-size: 12px;
   font-weight: 700;
-  white-space: nowrap;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .bubble::after {
@@ -69,7 +72,7 @@
 .button {
   position: relative;
   width: 64px;
-  height: 55px;
+  height: var(--corner-mascot-height);
   padding: 0;
   border: 0;
   border-radius: 8px;
@@ -137,6 +140,42 @@
   border-top: 1.35px solid #302220;
   border-radius: 50% 50% 0 0;
   transform: rotate(-5deg);
+}
+
+.cat[data-mascot="puppy"]::before {
+  right: 10px;
+  width: 43px;
+}
+
+.cat[data-mascot="puppy"] .bubble {
+  min-width: 128px;
+}
+
+.cat[data-mascot="puppy"] .bubble::after {
+  right: 28px;
+}
+
+.cat[data-mascot="puppy"] .art {
+  inset: 0;
+  width: auto;
+  height: auto;
+  background-image: url("/leah-puppy.webp");
+  transform: none;
+  clip-path: none;
+}
+
+.cat[data-mascot="puppy"] .winkEye {
+  left: 13.8px;
+  top: 28px;
+  width: 8px;
+  height: 10px;
+  background: radial-gradient(ellipse closest-side, #f4ccaa 82%, #f4ccaa00);
+}
+
+.cat[data-mascot="puppy"] .winkEye::after {
+  top: 4px;
+  left: 1.2px;
+  width: 5.6px;
 }
 
 @keyframes bob {

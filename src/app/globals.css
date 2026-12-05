@@ -39,7 +39,11 @@
   --border: #e2e5d9;
   --radius: 0.75rem;
   --christmas-garland-height: 48px;
-  --hailey-cat-clearance: calc(112px + var(--christmas-garland-height) + env(safe-area-inset-bottom));
+  --corner-mascot-height: 55px;
+  --hailey-cat-clearance: calc(57px + var(--corner-mascot-height) + var(--christmas-garland-height) + env(safe-area-inset-bottom));
+}
+:root:has([data-mascot="puppy"]) {
+  --corner-mascot-height: 78px;
 }
 * {
   box-sizing: border-box;
